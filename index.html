@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAFZX - Skeleton Hand Interaction</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+    <style>
+        body { margin: 0; background: #1a1a1a; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; font-family: sans-serif; }
+        canvas { border-radius: 10px; box-shadow: 0 0 50px rgba(0,0,0,0.5); background: #000; }
+        .info { position: absolute; top: 20px; color: #00ff00; text-shadow: 0 0 5px #000; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <div class="info">Gerakkan tangan untuk mengambil bola!</div>
+    <video id="input_video" style="display:none"></video>
+    <canvas id="output_canvas" width="1280" height="720"></canvas>
+
+<script>
+const videoElement = document.getElementById('input_video');
+const canvasElement = document.getElementById('output_canvas');
+const canvasCtx = canvasElement.getContext('2d');
+
+// Properti Objek yang bisa diambil
+let item = { x: 640, y: 360, radius: 30, color: '#ff0055', grabbed: false };
+
+function drawLaptopFrame() {
+    // Gambar Bingkai Laptop
+    canvasCtx.strokeStyle = '#333';
+    canvasCtx.lineWidth = 20;
+    canvasCtx.strokeRect(100, 50, 1080, 600); // Layar
+    canvasCtx.fillStyle = '#111';
+    canvasCtx.fillRect(100, 50, 1080, 600);
+}
+
+function onResults(results) {
+    canvasCtx.save();
+    canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+    
+    drawLaptopFrame();
+
+    // Gambar Objek (Bola)
+    canvasCtx.beginPath();
+    canvasCtx.arc(item.x, item.y, item.radius, 0, 2 * Math.PI);
+    canvasCtx.fillStyle = item.color;
+    canvasCtx.fill();
+    canvasCtx.shadowBlur = 15;
+    canvasCtx.shadowColor = item.color;
+    canvasCtx.closePath();
+
+    if (results.multiHandLandmarks) {
+        for (const landmarks of results.multiHandLandmarks) {
+            
+            // Koordinat telunjuk (Index Finger Tip) untuk interaksi
+            const indexTip = landmarks[8];
+            const tx = indexTip.x * canvasElement.width;
+            const ty = indexTip.y * canvasElement.height;
+
+            // Logika Mengambil Objek (Jika jarak dekat)
+            const dist = Math.hypot(tx - item.x, ty - item.y);
+            if (dist < 40) {
+                item.grabbed = true;
+            }
+
+            if (item.grabbed) {
+                item.x = tx;
+                item.y = ty;
+                item.color = '#00ff00'; // Berubah warna saat dipegang
+            }
+
+            // Render Tangan Menjadi Tengkorak (Putih/Glow)
+            drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, {color: '#ffffff', lineWidth: 5});
+            drawLandmarks(canvasCtx, landmarks, {color: '#ffffff', lineWidth: 2, radius: 4});
+            
+            // Tambahkan efek glow pada tulang
+            canvasCtx.shadowBlur = 10;
+            canvasCtx.shadowColor = "#ffffff";
+        }
+    } else {
+        item.grabbed = false;
+        item.color = '#ff0055';
+    }
+    canvasCtx.restore();
+}
+
+const hands = new Hands({
+    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+});
+
+hands.setOptions({
+    maxNumHands: 1,
+    modelComplexity: 1,
+    minDetectionConfidence: 0.7,
+    minTrackingConfidence: 0.7
+});
+
+hands.onResults(onResults);
+
+const camera = new Camera(videoElement, {
+    onFrame: async () => {
+        await hands.send({image: videoElement});
+    },
+    width: 1280,
+    height: 720
+});
+camera.start();
+
+// Lepas objek jika tangan hilang/berhenti (opsional bisa ditambah gesture pinch)
+window.addEventListener('mousedown', () => item.grabbed = false);
+</script>
+</body>
+</html>
